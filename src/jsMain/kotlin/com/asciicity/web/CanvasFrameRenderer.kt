@@ -92,7 +92,8 @@ class CanvasFrameRenderer(private val canvas: HTMLCanvasElement) {
         val glyphCanvas = document.createElement("canvas") as HTMLCanvasElement
         glyphCanvas.width = cellWidth
         glyphCanvas.height = cellHeight
-        val glyphContext = glyphCanvas.getContext("2d") as CanvasRenderingContext2D
+        // Glyph masks are read back once per resize, so ask the browser for a CPU-backed canvas.
+        val glyphContext = glyphCanvas.getContext("2d", js("({ willReadFrequently: true })")) as CanvasRenderingContext2D
         glyphContext.font = "${cellWidth / fontAdvancePerEm}px $FONT_FAMILY"
         glyphContext.textAlign = "left".unsafeCast<CanvasTextAlign>()
         glyphContext.textBaseline = "middle".unsafeCast<CanvasTextBaseline>()

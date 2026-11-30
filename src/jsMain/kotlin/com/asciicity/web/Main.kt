@@ -41,6 +41,10 @@ import kotlin.math.hypot
 private const val MAP_ID = "city-alpha"
 private val WORLD_FONT_PROFILE = AsciiFontProfile.FINE
 
+/** Largest game area in CSS pixels, matching the desktop reference window. */
+private const val MAX_VIEW_WIDTH = 1280
+private const val MAX_VIEW_HEIGHT = 720
+
 /** Text assets the core needs, relative to assets/. Names match ContentLoader's requests. */
 private val TEXT_FILES = listOf(
     "data/palette.json",
@@ -179,20 +183,19 @@ private class GameSession(
     }
 
     fun fitToWindow() {
-        val devicePixelRatio = window.devicePixelRatio
+        // The game area never grows past 1280x720; the page centres it in larger windows.
         val next = AsciiViewportCalculator.calculate(
-            logicalWidth = window.innerWidth,
-            logicalHeight = window.innerHeight,
-            drawableWidth = (window.innerWidth * devicePixelRatio).toInt(),
-            drawableHeight = (window.innerHeight * devicePixelRatio).toInt(),
+            logicalWidth = minOf(window.innerWidth, MAX_VIEW_WIDTH),
+            logicalHeight = minOf(window.innerHeight, MAX_VIEW_HEIGHT),
             profile = WORLD_FONT_PROFILE,
         )
         if (next == viewport) return
         viewport = next
+        // One canvas pixel per CSS pixel, so the grid keeps its exact size on any display.
         canvas.width = next.pixelWidth
         canvas.height = next.pixelHeight
-        canvas.style.width = "${next.pixelWidth / devicePixelRatio}px"
-        canvas.style.height = "${next.pixelHeight / devicePixelRatio}px"
+        canvas.style.width = "${next.pixelWidth}px"
+        canvas.style.height = "${next.pixelHeight}px"
         if (frame?.width != next.columns || frame?.height != next.rows) {
             frame = AsciiFrame(next.columns, next.rows)
         }

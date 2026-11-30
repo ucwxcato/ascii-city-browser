@@ -65,6 +65,9 @@ class MaterialRegistry private constructor(
                     throw ContentValidationException("$source:$path.animationRate: static materials must use 0")
                 }
             }
+            for (material in materials) {
+                material.resolveColors { key -> palette[key] }
+            }
             return MaterialRegistry(materials)
         }
     }

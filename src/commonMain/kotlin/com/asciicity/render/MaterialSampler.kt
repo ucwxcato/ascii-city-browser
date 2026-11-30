@@ -9,6 +9,13 @@ class MaterialSampler(
     private val palette: RenderPalette,
     private val tuning: PresentationTuning = PresentationTuning.DEFAULT,
 ) {
+    private val fogRgba: Int = palette[PaletteKeys.FOG]
+
+    private fun paletteColor(material: SurfaceMaterial): Int {
+        check(material.colorsResolved) { "Material '${material.id}' has no resolved palette colours" }
+        return material.paletteRgba
+    }
+
     fun glyph(
         material: SurfaceMaterial,
         worldX: Double,
@@ -21,7 +28,7 @@ class MaterialSampler(
             floor(worldX * 7.0).toInt(),
             floor(worldZ * 7.0).toInt(),
             floor(vertical * 3.0).toInt(),
-            material.id.hashCode(),
+            material.idHash,
         )
         val tileGlyph = structuralGlyph(material, worldX, worldZ, vertical, depth)
         if (tileGlyph != null) {
@@ -37,7 +44,7 @@ class MaterialSampler(
             }
             SurfaceAnimation.GLITCH_FLICKER -> {
                 val tick = floor(timeSeconds * minOf(material.animationRate, tuning.maximumGlitchRate)).toInt()
-                val glitchHash = stableHash(baseHash, tick, material.id.hashCode(), 0x51A7)
+                val glitchHash = stableHash(baseHash, tick, material.idHash, 0x51A7)
                 if (positiveMod(glitchHash, tuning.glitchGlyphChanceDivisor) == 0) glitchHash else baseHash
             }
         }
@@ -63,7 +70,7 @@ class MaterialSampler(
             val tick = floor(timeSeconds * minOf(material.animationRate, tuning.maximumGlitchRate)).toInt()
             if (
                 positiveMod(
-                    stableHash(floor(worldX).toInt(), floor(worldZ).toInt(), tick, material.id.hashCode()),
+                    stableHash(floor(worldX).toInt(), floor(worldZ).toInt(), tick, material.idHash),
                     tuning.glitchFlashChanceDivisor,
                 ) == 0
             ) {
@@ -71,23 +78,23 @@ class MaterialSampler(
             }
         }
         val shaded = multiplyRgb(samplePaletteColor(material, worldX, worldZ, vertical), brightness)
-        val fogged = blend(shaded, palette[PaletteKeys.FOG], fogAmount(depth))
+        val fogged = blend(shaded, fogRgba, fogAmount(depth))
         return ensureNearContrast(fogged, background(material, side, depth), depth)
     }
 
     fun background(material: SurfaceMaterial, side: RayHitSide?, depth: Double = Double.POSITIVE_INFINITY): Int {
         var factor = when {
-            ROAD_ASPHALT_TAG in material.tags -> ROAD_ASPHALT_BACKGROUND_BRIGHTNESS
-            "solid-interior-wall" in material.tags && side == RayHitSide.X_FACE ->
+            material.flags.roadAsphalt -> ROAD_ASPHALT_BACKGROUND_BRIGHTNESS
+            material.flags.solidInteriorWall && side == RayHitSide.X_FACE ->
                 SOLID_INTERIOR_SIDE_BACKGROUND_BRIGHTNESS
-            "solid-interior-wall" in material.tags -> SOLID_INTERIOR_FRONT_BACKGROUND_BRIGHTNESS
-            "white-tile" in material.tags && "ceiling" in material.tags -> CEILING_TILE_BACKGROUND_BRIGHTNESS
-            "white-tile" in material.tags && side == RayHitSide.X_FACE -> SIDE_TILE_BACKGROUND_BRIGHTNESS
-            "white-tile" in material.tags -> FRONT_TILE_BACKGROUND_BRIGHTNESS
+            material.flags.solidInteriorWall -> SOLID_INTERIOR_FRONT_BACKGROUND_BRIGHTNESS
+            material.flags.whiteTile && material.flags.ceiling -> CEILING_TILE_BACKGROUND_BRIGHTNESS
+            material.flags.whiteTile && side == RayHitSide.X_FACE -> SIDE_TILE_BACKGROUND_BRIGHTNESS
+            material.flags.whiteTile -> FRONT_TILE_BACKGROUND_BRIGHTNESS
             side == RayHitSide.X_FACE -> SIDE_BACKGROUND_BRIGHTNESS
             else -> FRONT_BACKGROUND_BRIGHTNESS
         }
-        if ("facade" in material.tags && "interior" !in material.tags && depth.isFinite()) {
+        if (material.flags.facade && !material.flags.interior && depth.isFinite()) {
             val nearSolidness = ((FACADE_FILL_DISTANCE - depth) / FACADE_FILL_DISTANCE).coerceIn(0.0, 1.0)
             val boost = if (side == RayHitSide.X_FACE) {
                 CLOSE_FACADE_SIDE_BACKGROUND_BOOST
@@ -96,13 +103,13 @@ class MaterialSampler(
             }
             factor += nearSolidness * boost
         }
-        return multiplyRgb(palette[material.paletteKey], factor)
+        return multiplyRgb(paletteColor(material), factor)
     }
 
     fun foreground(paletteKey: String, side: RayHitSide?, depth: Double): Int {
         val brightness = if (side == RayHitSide.X_FACE) tuning.sideFaceBrightness else 1.0
         val shaded = multiplyRgb(palette[paletteKey], brightness)
-        val fogged = blend(shaded, palette[PaletteKeys.FOG], fogAmount(depth))
+        val fogged = blend(shaded, fogRgba, fogAmount(depth))
         return ensureNearContrast(fogged, background(paletteKey, side), depth)
     }
 
@@ -117,21 +124,21 @@ class MaterialSampler(
         worldZ: Double,
         vertical: Double,
     ): Int {
-        if (material.accentPaletteKeys.isEmpty()) return palette[material.paletteKey]
+        if (material.accentPaletteKeys.isEmpty()) return paletteColor(material)
         val hash = stableHash(
             floor(worldX * 3.0).toInt(),
             floor(worldZ * 3.0).toInt(),
             floor(vertical * 2.0).toInt(),
-            material.id.hashCode(),
+            material.idHash,
         )
         val accentSlots = when {
-            "neon" in material.tags -> 4
-            "interior" in material.tags -> 1
+            material.flags.neon -> 4
+            material.flags.interior -> 1
             else -> 2
         }
-        if ((hash ushr 8 and 7) >= accentSlots) return palette[material.paletteKey]
+        if ((hash ushr 8 and 7) >= accentSlots) return paletteColor(material)
         val accentIndex = positiveMod(hash ushr 16, material.accentPaletteKeys.size)
-        return palette[material.accentPaletteKeys[accentIndex]]
+        return material.accentRgba[accentIndex]
     }
 
     private fun multiplyRgb(rgba: Int, factor: Double): Int {
@@ -151,7 +158,7 @@ class MaterialSampler(
 
     private fun keepGlyphAtDepth(baseHash: Int, material: SurfaceMaterial, depth: Double): Boolean {
         val density = 1.0 - fogAmount(depth) * (1.0 - tuning.fogEndGlyphDensity)
-        val densityHash = stableHash(baseHash, material.id.hashCode(), DENSITY_HASH_SALT, 0)
+        val densityHash = stableHash(baseHash, material.idHash, DENSITY_HASH_SALT, 0)
         val bucket = positiveMod(densityHash, GLYPH_DENSITY_BUCKETS)
         return bucket < density * GLYPH_DENSITY_BUCKETS
     }
@@ -163,15 +170,15 @@ class MaterialSampler(
         vertical: Double,
         depth: Double,
     ): Int? = when {
-        "wall-tile-grid" in material.tags -> gridGlyph(worldX + worldZ, vertical, WALL_TILE_SCALE)
-        "ceiling-tile-grid" in material.tags -> gridGlyph(worldX, worldZ, CEILING_TILE_SCALE)
-        depth <= FACADE_DETAIL_DISTANCE && "facade-window-grid" in material.tags ->
+        material.flags.wallTileGrid -> gridGlyph(worldX + worldZ, vertical, WALL_TILE_SCALE)
+        material.flags.ceilingTileGrid -> gridGlyph(worldX, worldZ, CEILING_TILE_SCALE)
+        depth <= FACADE_DETAIL_DISTANCE && material.flags.facadeWindowGrid ->
             detailGridGlyph(worldX + worldZ, vertical, FACADE_WINDOW_HORIZONTAL_SCALE, FACADE_WINDOW_VERTICAL_SCALE)
-        depth <= FACADE_DETAIL_DISTANCE && "facade-ribbed" in material.tags ->
+        depth <= FACADE_DETAIL_DISTANCE && material.flags.facadeRibbed ->
             ribbedFacadeGlyph(worldX + worldZ, vertical)
-        depth <= ROAD_DETAIL_DISTANCE && "road-detail" in material.tags ->
+        depth <= ROAD_DETAIL_DISTANCE && material.flags.roadDetail ->
             detailGridGlyph(worldX, worldZ, ROAD_SEAM_SCALE)
-        depth <= SIDEWALK_DETAIL_DISTANCE && "sidewalk-detail" in material.tags ->
+        depth <= SIDEWALK_DETAIL_DISTANCE && material.flags.sidewalkDetail ->
             detailGridGlyph(worldX, worldZ, SIDEWALK_SLAB_SCALE)
         else -> null
     }
