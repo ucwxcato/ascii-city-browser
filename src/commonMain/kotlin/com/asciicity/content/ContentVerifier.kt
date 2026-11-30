@@ -4,21 +4,21 @@ import com.asciicity.world.GridCell
 
 object ContentVerifier {
     fun verify(content: LoadedContent): ContentReport {
-        val cellCounts = sortedMapOf<String, Int>()
-        val heightCounts = sortedMapOf<Int, Int>()
-        val materialCounts = sortedMapOf<String, Int>()
+        val cellCounts = linkedMapOf<String, Int>()
+        val heightCounts = linkedMapOf<Int, Int>()
+        val materialCounts = linkedMapOf<String, Int>()
 
         content.world.grid.forEachCell { _, definition ->
-            cellCounts[definition.id] = cellCounts.getOrDefault(definition.id, 0) + 1
-            heightCounts[definition.height] = heightCounts.getOrDefault(definition.height, 0) + 1
-            materialCounts[definition.groundMaterialId] = materialCounts.getOrDefault(definition.groundMaterialId, 0) + 1
-            materialCounts[definition.facadeMaterialId] = materialCounts.getOrDefault(definition.facadeMaterialId, 0) + 1
+            cellCounts[definition.id] = (cellCounts[definition.id] ?: 0) + 1
+            heightCounts[definition.height] = (heightCounts[definition.height] ?: 0) + 1
+            materialCounts[definition.groundMaterialId] = (materialCounts[definition.groundMaterialId] ?: 0) + 1
+            materialCounts[definition.facadeMaterialId] = (materialCounts[definition.facadeMaterialId] ?: 0) + 1
         }
 
         val entityCounts = content.world.allEntities()
             .groupingBy { it.type.name.lowercase() }
             .eachCount()
-            .toSortedMap()
+            .toList().sortedBy { it.first }.toMap()
 
         val reachable = WorldReachability.reachableCells(
             content.world.grid,

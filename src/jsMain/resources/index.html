@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ASCII City</title>
+    <style>
+        @font-face {
+            font-family: "VT323";
+            src: url("assets/fonts/VT323-Regular.ttf") format("truetype");
+        }
+
+        html, body {
+            margin: 0;
+            height: 100%;
+            background: #000;
+            overflow: hidden;
+        }
+
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #screen {
+            display: block;
+            image-rendering: pixelated;
+        }
+
+        #start {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #9fe;
+            background: rgba(0, 0, 0, 0.75);
+            font-family: monospace;
+            font-size: 20px;
+            cursor: pointer;
+            user-select: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="screen"></canvas>
+    <div id="start">Click to start</div>
+    <script type="module" src="ascii-city-web.js"></script>
+</body>
+</html>

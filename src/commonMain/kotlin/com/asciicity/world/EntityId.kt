@@ -1,6 +1,5 @@
 package com.asciicity.world
 
-@JvmInline
 value class EntityId(val value: String) : Comparable<EntityId> {
     init {
         require(value.matches(ID_PATTERN)) {

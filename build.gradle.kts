@@ -29,6 +29,7 @@ kotlin {
         }
         jsMain.dependencies {
             implementation("org.jetbrains.kotlinx:kotlinx-browser:0.6.1")
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
         jsTest.dependencies {
             implementation(kotlin("test"))
