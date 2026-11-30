@@ -1,0 +1,14 @@
+# Gradle and Kotlin build output
+.gradle/
+build/
+.kotlin/
+*.class
+
+# JS tooling
+node_modules/
+.idea/
+*.iml
+
+# OS files
+Thumbs.db
+.DS_Store
